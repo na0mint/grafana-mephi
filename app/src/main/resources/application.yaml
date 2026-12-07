@@ -1,0 +1,25 @@
+spring:
+  application:
+    name: jvm-demo
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
+  tracing:
+    sampling:
+      probability: 1.0
+  otlp:
+    tracing:
+      endpoint: ${OTLP_TRACES_ENDPOINT:http://localhost:4318/v1/traces}
+
+logging:
+  file:
+    name: ${APP_LOG_FILE:./target/jvm-demo.jsonl}
+  structured:
+    format:
+      file: logstash

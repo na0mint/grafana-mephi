@@ -1,0 +1,95 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: fluent-bit-config
+data:
+  fluent-bit.conf: |
+    [SERVICE]
+        Flush         1
+        Log_Level     info
+        Parsers_File  /lab/parsers.conf
+
+    [INPUT]
+        Name           tail
+        Tag            spring
+        Path           /logs/jvm-demo.jsonl
+        Parser         spring_json
+        DB             /state/tail.db
+        Read_From_Head On
+        Skip_Long_Lines On
+
+    [OUTPUT]
+        Name               es
+        Match              spring
+        Host               elasticsearch
+        Port               9200
+        Index              jvm-demo-logs
+        Suppress_Type_Name On
+        Generate_ID        On
+        Retry_Limit        False
+  parsers.conf: |
+    [PARSER]
+        Name   spring_json
+        Format json
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jvm-demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: jvm-demo}
+  template:
+    metadata:
+      labels: {app: jvm-demo}
+    spec:
+      securityContext:
+        fsGroup: 10001
+      containers:
+        - name: spring
+          image: jvm-demo:1.0.0
+          imagePullPolicy: Never
+          env:
+            - {name: OTLP_TRACES_ENDPOINT, value: "http://jaeger:4318/v1/traces"}
+            - {name: APP_LOG_FILE, value: "/logs/jvm-demo.jsonl"}
+          ports:
+            - containerPort: 8080
+          resources:
+            requests: {memory: 256Mi, cpu: 100m}
+            limits: {memory: 512Mi, cpu: "1"}
+          startupProbe:
+            httpGet: {path: /actuator/health, port: 8080}
+            periodSeconds: 3
+            failureThreshold: 40
+          readinessProbe:
+            httpGet: {path: /actuator/health, port: 8080}
+          volumeMounts:
+            - name: logs
+              mountPath: /logs
+        - name: fluent-bit
+          image: fluent/fluent-bit:4.0.4
+          args: ["-c", "/lab/fluent-bit.conf"]
+          resources:
+            requests: {memory: 32Mi, cpu: 25m}
+            limits: {memory: 128Mi}
+          volumeMounts:
+            - {name: logs, mountPath: /logs, readOnly: true}
+            - {name: fluent-bit-config, mountPath: /lab, readOnly: true}
+            - {name: tail-state, mountPath: /state}
+      volumes:
+        - name: logs
+          emptyDir: {}
+        - name: fluent-bit-config
+          configMap: {name: fluent-bit-config}
+        - name: tail-state
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: jvm-demo
+spec:
+  selector: {app: jvm-demo}
+  ports:
+    - port: 8080

@@ -1,0 +1,23 @@
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: jvm-lab-local
+provisioner: kubernetes.io/no-provisioner
+volumeBindingMode: Immediate
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: jvm-lab-grafana
+spec:
+  capacity:
+    storage: 2Gi
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: jvm-lab-local
+  claimRef:
+    name: grafana
+    namespace: monitoring
+  hostPath:
+    path: /var/lib/jvm-lab/grafana
+    type: DirectoryOrCreate

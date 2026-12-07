@@ -1,0 +1,100 @@
+persistence:
+  enabled: true
+  size: 2Gi
+
+admin:
+  existingSecret: grafana-admin
+  userKey: admin-user
+  passwordKey: admin-password
+
+resources:
+  requests: {memory: 256Mi, cpu: 100m}
+  limits: {memory: 768Mi}
+
+grafana.ini:
+  analytics:
+    reporting_enabled: false
+    check_for_updates: false
+  auth.basic:
+    enabled: true
+
+datasources:
+  datasources.yaml:
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        uid: prometheus
+        type: prometheus
+        access: proxy
+        url: http://prometheus:9090
+        isDefault: true
+        jsonData: {timeInterval: 5s}
+      - name: Elasticsearch
+        uid: elasticsearch
+        type: elasticsearch
+        access: proxy
+        url: http://elasticsearch:9200
+        jsonData:
+          index: jvm-demo-logs
+          timeField: "@timestamp"
+          logMessageField: message
+          logLevelField: level
+      - name: Jaeger
+        uid: jaeger
+        type: jaeger
+        access: proxy
+        url: http://jaeger:16686
+
+dashboardProviders:
+  dashboardproviders.yaml:
+    apiVersion: 1
+    providers:
+      - name: default
+        folder: JVM Lab
+        orgId: 1
+        type: file
+        options:
+          path: /var/lib/grafana/dashboards/default
+
+alerting:
+  heap.yaml:
+    apiVersion: 1
+    groups:
+      - orgId: 1
+        name: JVM
+        folder: JVM Lab
+        interval: 10s
+        rules:
+          - uid: jvm-heap-over-80
+            title: JVM Heap Above 80 Percent
+            condition: B
+            for: 30s
+            noDataState: NoData
+            execErrState: Error
+            dashboardUid: jvm-lab
+            panelId: 1
+            annotations:
+              summary: "JVM heap usage stayed above 80% for 30 seconds."
+            labels:
+              severity: warning
+            data:
+              - refId: A
+                datasourceUid: prometheus
+                relativeTimeRange: {from: 300, to: 0}
+                model:
+                  refId: A
+                  datasource: {type: prometheus, uid: prometheus}
+                  editorMode: code
+                  instant: true
+                  range: false
+                  expr: >-
+                    100 * sum by (instance) (jvm_memory_used_bytes{application="jvm-demo",area="heap"})
+                    / sum by (instance) (jvm_memory_max_bytes{application="jvm-demo",area="heap"} > 0)
+              - refId: B
+                datasourceUid: __expr__
+                relativeTimeRange: {from: 0, to: 0}
+                model:
+                  refId: B
+                  datasource: {type: __expr__, uid: __expr__}
+                  type: math
+                  expression: "$A > 80"

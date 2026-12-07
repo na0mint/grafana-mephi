@@ -1,0 +1,185 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: prometheus-config
+data:
+  prometheus.yml: |
+    global:
+      scrape_interval: 5s
+    scrape_configs:
+      - job_name: jvm-demo
+        metrics_path: /actuator/prometheus
+        static_configs:
+          - targets: ["jvm-demo:8080"]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: prometheus
+spec:
+  selector:
+    matchLabels: {app: prometheus}
+  template:
+    metadata:
+      labels: {app: prometheus}
+    spec:
+      containers:
+        - name: prometheus
+          image: prom/prometheus:v3.5.0
+          args: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=1d"]
+          ports:
+            - containerPort: 9090
+          readinessProbe:
+            httpGet: {path: /-/ready, port: 9090}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/prometheus
+              readOnly: true
+      volumes:
+        - name: config
+          configMap: {name: prometheus-config}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: prometheus
+spec:
+  selector: {app: prometheus}
+  ports:
+    - port: 9090
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: elasticsearch
+spec:
+  selector:
+    matchLabels: {app: elasticsearch}
+  template:
+    metadata:
+      labels: {app: elasticsearch}
+    spec:
+      containers:
+        - name: elasticsearch
+          image: docker.elastic.co/elasticsearch/elasticsearch:8.19.0
+          env:
+            - name: ES_SETTING_DISCOVERY_TYPE
+              value: single-node
+            - name: ES_SETTING_XPACK_SECURITY_ENABLED
+              value: "false"
+            - name: ES_SETTING_NODE_STORE_ALLOW__MMAP
+              value: "false"
+            # Keep a free-space reserve on the single-node lab disk.
+            - name: ES_SETTING_CLUSTER_ROUTING_ALLOCATION_DISK_WATERMARK_LOW
+              value: "1300mb"
+            - name: ES_SETTING_CLUSTER_ROUTING_ALLOCATION_DISK_WATERMARK_HIGH
+              value: "1150mb"
+            - name: ES_SETTING_CLUSTER_ROUTING_ALLOCATION_DISK_WATERMARK_FLOOD__STAGE
+              value: "1050mb"
+            - name: ES_JAVA_OPTS
+              value: "-Xms512m -Xmx512m"
+          ports:
+            - containerPort: 9200
+          resources:
+            requests: {memory: 768Mi, cpu: 250m}
+            limits: {memory: 1500Mi}
+          startupProbe:
+            httpGet: {path: /, port: 9200}
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {path: /_cluster/health, port: 9200}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: elasticsearch
+spec:
+  selector: {app: elasticsearch}
+  ports:
+    - port: 9200
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: kibana
+spec:
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: kibana}
+  template:
+    metadata:
+      labels: {app: kibana}
+    spec:
+      initContainers:
+        - name: wait-elasticsearch
+          image: busybox:1.38.0
+          command:
+            - sh
+            - -c
+            - until wget -q -T 3 -O /dev/null http://elasticsearch:9200/_cluster/health; do sleep 3; done
+      containers:
+        - name: kibana
+          image: docker.elastic.co/kibana/kibana:8.19.0
+          env:
+            - name: ELASTICSEARCH_HOSTS
+              value: '["http://elasticsearch:9200"]'
+            - name: XPACK_SECURITY_ENABLED
+              value: "false"
+            - name: NODE_OPTIONS
+              value: --max-old-space-size=640
+          ports:
+            - containerPort: 5601
+          resources:
+            requests: {memory: 512Mi, cpu: 100m}
+            limits: {memory: 1200Mi}
+          startupProbe:
+            httpGet: {path: /api/status, port: 5601}
+            periodSeconds: 5
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: {path: /api/status, port: 5601}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: kibana
+spec:
+  selector: {app: kibana}
+  ports:
+    - port: 5601
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: jaeger
+spec:
+  selector:
+    matchLabels: {app: jaeger}
+  template:
+    metadata:
+      labels: {app: jaeger}
+    spec:
+      containers:
+        - name: jaeger
+          image: jaegertracing/all-in-one:1.76.0
+          env:
+            - name: COLLECTOR_OTLP_ENABLED
+              value: "true"
+            - name: SPAN_STORAGE_TYPE
+              value: memory
+          ports:
+            - {name: query, containerPort: 16686}
+            - {name: otlp-http, containerPort: 4318}
+          readinessProbe:
+            httpGet: {path: /, port: 14269}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: jaeger
+spec:
+  selector: {app: jaeger}
+  ports:
+    - {name: query, port: 16686}
+    - {name: otlp-http, port: 4318}
