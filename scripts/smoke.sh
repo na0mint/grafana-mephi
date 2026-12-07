@@ -80,8 +80,8 @@ for request in {1..30}; do
 done
 trace=$(jq -er '.traceId | select(test("^[0-9a-f]{32}$"))' "$out/request.json")
 wait_for "Jaeger trace $trace" trace_present
-printf 'Dashboard with trace: %s/d/jvm-lab?var-traceId=%s\n' "$base" "$trace"
-printf 'Imported dashboard: %s/d/micrometer-4701\n' "$base"
+printf 'Dashboard with trace: %s/d/jvm-lab/spring-boot-observability?var-traceId=%s\n' "$base" "$trace"
+printf 'Imported dashboard: %s/d/micrometer-4701/jvm-micrometer\n' "$base"
 printf 'Alert rule: %s/alerting/grafana/jvm-heap-over-80/view\n' "$base"
 
 wait_for "Normal" rule_state inactive

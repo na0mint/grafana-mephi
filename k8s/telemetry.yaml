@@ -132,7 +132,7 @@ spec:
             - containerPort: 5601
           resources:
             requests: {memory: 512Mi, cpu: 100m}
-            limits: {memory: 1200Mi}
+            limits: {memory: 1200Mi, cpu: 750m}
           startupProbe:
             httpGet: {path: /api/status, port: 5601}
             periodSeconds: 5

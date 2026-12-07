@@ -41,7 +41,6 @@ esac
 
 kubectl wait --for=condition=Ready node --all --timeout=180s
 kubectl create namespace "$ns" --dry-run=client -o yaml | kubectl apply -f -
-kubectl -n "$ns" apply -f k8s/telemetry.yaml
 
 docker build -t jvm-demo:1.0.0 app
 if [[ $mode == kind ]]; then
@@ -49,7 +48,7 @@ if [[ $mode == kind ]]; then
 else
   docker save jvm-demo:1.0.0 | ctr -n k8s.io images import -
 fi
-kubectl -n "$ns" apply -f k8s/app.yaml
+kubectl -n "$ns" apply -f k8s/telemetry.yaml
 
 if ! kubectl -n "$ns" get secret grafana-admin >/dev/null 2>&1; then
   openssl rand -hex 18 | tr -d '\n' |
@@ -81,6 +80,12 @@ helm upgrade --install grafana grafana \
   "${grafana_values[@]}" \
   --set-file dashboards.default.jvm-lab.json=grafana/jvm-lab.json \
   --set-file dashboards.default.jvm-4701.json=.lab/4701-import.json
+
+if [[ $mode == --killercoda ]]; then
+  # Let Kibana finish its saved object migrations before starting the JVM.
+  kubectl -n "$ns" rollout status deployment/kibana --timeout=8m
+fi
+kubectl -n "$ns" apply -f k8s/app.yaml
 
 for deployment in prometheus elasticsearch kibana jaeger jvm-demo grafana; do
   kubectl -n "$ns" rollout status "deployment/$deployment" --timeout=6m

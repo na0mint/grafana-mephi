@@ -37,8 +37,8 @@ HOLD_ALERT_SECONDS=90 ./scripts/smoke.sh
 
 Сценарий проверяет `up{job="jvm-demo"} == 1` через Grafana, наличие обоих дашбордов, метрики CPU и GC, лог и трассировку одного запроса. Для нагрузки он удерживает 210 МиБ в куче JVM размером 256 МиБ. Grafana оценивает условие `> 80%` каждые 10 секунд и переводит алерт в Alerting после 30 секунд превышения. Сценарий ждёт Normal, Pending, Alerting и возврата в Normal после освобождения памяти. Пауза 90 секунд оставляет время на снимок Alerting. Ответы API сохраняются в `.lab/evidence/`.
 
-- `/d/jvm-lab` открывает **Spring Boot Observability**. Параметр `var-traceId` заполняет поле **Trace ID**. Идентификатор выводит тестовый сценарий и возвращает `GET http://localhost:8080/work`.
-- `/d/micrometer-4701` открывает **JVM (Micrometer)**. В верхних фильтрах выбираются `jvm-demo` и `jvm-demo:8080`.
+- `/d/jvm-lab/spring-boot-observability` открывает **Spring Boot Observability**. Параметр `var-traceId` заполняет поле **Trace ID**. Идентификатор выводит тестовый сценарий и возвращает `GET http://localhost:8080/work`.
+- `/d/micrometer-4701/jvm-micrometer` открывает **JVM (Micrometer)**. В верхних фильтрах выбираются `jvm-demo` и `jvm-demo:8080`.
 - `/alerting/grafana/jvm-heap-over-80/view` открывает правило **JVM Heap Above 80 Percent**.
 - `kubectl -n monitoring port-forward svc/kibana 5601:5601` открывает Kibana на `http://localhost:5601` при установленном `KUBECONFIG`. Создайте Data View `jvm-demo-logs` с полем времени `@timestamp`.
 
@@ -78,7 +78,7 @@ mvn -B -f app/pom.xml test
 
 ## Запуск в Killercoda
 
-Подходит [Kubernetes One Node 4GB](https://killercoda.com/playgrounds/course/kubernetes-playgrounds/one-node-4GB). Поместите содержимое архива в терминал учебной машины и из корня проекта запустите команды ниже. Сценарий использует готовый Kubeadm, загружает Java-образ в containerd и привязывает PVC Grafana к локальному PV. Перед загрузкой образов он освобождает кэш пакетов учебной машины.
+Поместите содержимое архива на учебную машину и из корня проекта запустите команды ниже. Сценарий использует готовый Kubeadm, загружает Java-образ в containerd и привязывает PVC Grafana к локальному PV. Он очищает кэш пакетов перед сборкой и ждёт завершения инициализации Kibana перед первым запуском JVM. [Kubernetes One Node 4GB](https://killercoda.com/playgrounds/course/kubernetes-playgrounds/one-node-4GB)
 
 ```bash
 ./scripts/deploy.sh --killercoda
